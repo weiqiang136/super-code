@@ -592,7 +592,8 @@ def main() -> None:
         if user_input.startswith("!") and len(user_input) > 1:
             import subprocess
             result = subprocess.run(user_input[1:].lstrip(),
-                                    shell=True, capture_output=True, text=True)
+                                    shell=True, capture_output=True, text=True,
+                                    encoding="utf-8", errors="replace")
             if result.stdout:
                 console.print(_escape(result.stdout.rstrip()))
             if result.stderr:

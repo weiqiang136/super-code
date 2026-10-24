@@ -78,7 +78,8 @@ def _git_root(cwd_hint: str) -> str | None:
     try:
         r = subprocess.run(
             ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=5,
             cwd=cwd_hint or None,
         )
         if r.returncode == 0 and r.stdout.strip():

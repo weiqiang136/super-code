@@ -126,7 +126,14 @@ def _run_all_git_commands(cwd: str) -> dict:
 
     def _run(name: str, cmd: list[str]):
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, timeout=5)
+            # 必须显式 utf-8/replace：Windows 中文环境的默认 ANSI 代码页（GBK 等）
+            # 解码 git 的 UTF-8 输出会抛 UnicodeDecodeError。该异常发生在读取线程，
+            # 调用方的 try/except 抓不到，只会让 stdout 变成 None，故下面还要兜底。
+            r = subprocess.run(
+                cmd, capture_output=True, text=True,
+                encoding="utf-8", errors="replace",
+                cwd=cwd, timeout=5,
+            )
             return name, r
         except Exception:
             return name, None
@@ -141,7 +148,8 @@ def _run_all_git_commands(cwd: str) -> dict:
             elif name == "is_inside_work_tree":
                 results[name] = r.returncode == 0
             else:
-                results[name] = r.stdout.strip()
+                # stdout 可能为 None（读取线程解码失败时），绝不能让启动崩在这里
+                results[name] = (r.stdout or "").strip()
     return results
 
 
@@ -153,7 +161,9 @@ def _get_env_section(cwd: str, model: str = "", git_results: dict | None = None)
         try:
             result = subprocess.run(
                 ["git", "rev-parse", "--is-inside-work-tree"],
-                capture_output=True, text=True, cwd=cwd, timeout=5,
+                capture_output=True, text=True,
+                encoding="utf-8", errors="replace",
+                cwd=cwd, timeout=5,
             )
             is_git = result.returncode == 0
         except Exception:
