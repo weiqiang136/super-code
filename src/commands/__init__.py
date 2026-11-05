@@ -550,6 +550,128 @@ def _cmd_compact(ctx: CommandContext, args: str) -> None:
     )
 
 
+def _cmd_export(ctx: CommandContext, args: str) -> None:
+    """把当前会话蒸馏成交接说明；`/export list` 列出历史交接。"""
+    from features import handoff
+    from features.compact import EmptySummaryError, estimate_tokens
+
+    if args.strip().lower() in {"list", "ls"}:
+        _print_handoff_list(ctx)
+        return
+
+    if ctx.compact_service is None:
+        ctx.console.print("[dim]Export service not available.[/dim]")
+        return
+
+    messages = ctx.engine.get_messages()
+    if len(messages) < 4:
+        ctx.console.print("[dim]Too few messages to export.[/dim]")
+        return
+
+    pre_tokens = estimate_tokens(messages)
+    session_id = getattr(ctx.session_store, "session_id", "") if ctx.session_store else ""
+    # 只有用户显式给的名字才算 name。这里绝不能回退到 session_id，否则
+    # export_handoff 内部的 `name or draft.title` 永远短路在 name 上，
+    # 模型生成的标题就永远用不上了（文件名退化成一长串 UUID）。
+    name = args.strip()
+
+    # 摘要是一次几十秒到几分钟的 LLM 调用（大上下文更久），静态打印后干等
+    # 会让用户误以为卡死。/compact 同款处理。
+    from tui.rendering import SpinnerManager, SPINNER_COMPACT
+    spinner = SpinnerManager(ctx.console)
+    spinner.start(
+        f"Distilling {len(messages)} messages (~{pre_tokens:,} tokens)…",
+        SPINNER_COMPACT,
+    )
+    try:
+        try:
+            path = handoff.export_handoff(
+                ctx.compact_service.client,
+                ctx.compact_service.model,
+                messages,
+                cwd=ctx.cwd,
+                name=name,
+                session_id=session_id,
+                branch=handoff.detect_branch(ctx.cwd),
+            )
+        finally:
+            spinner.stop()  # 异常路径也要先收动画，再打印错误，避免 Live 糊屏
+    except EmptySummaryError as exc:
+        # 空摘要绝不落盘：宁可报错，也不能用空文件覆盖已有的交接说明。
+        ctx.console.print(f"[red]✗ Export aborted:[/red] {_escape(str(exc))}")
+        return
+    except Exception as exc:
+        ctx.console.print(f"[red]✗ Export failed:[/red] {_escape(str(exc))}")
+        return
+
+    ctx.console.print(f"[green]✓[/green] Handoff saved: {_escape(str(path))}")
+
+
+def _cmd_import(ctx: CommandContext, args: str) -> None:
+    """把一份交接说明注入当前会话；导入后模型会自动确认理解。"""
+    from features import handoff
+
+    infos = handoff.list_handoffs()
+    if not infos:
+        ctx.console.print("[dim]No handoffs saved yet. Use /export first.[/dim]")
+        return
+
+    ref = args.strip()
+    if not ref:
+        # 无参数 → 方向键选择器，与 /resume 的交互保持一致
+        from tui.prompt import pick_handoff
+        picked = pick_handoff(infos)
+        if picked is None:
+            ctx.console.print("[dim]Import cancelled.[/dim]")
+            return
+        ref = str(picked.path)
+    elif ref.isdigit():
+        idx = int(ref) - 1
+        if not (0 <= idx < len(infos)):
+            ctx.console.print(f"[red]序号超出范围: {_escape(ref)}[/red]")
+            return
+        ref = str(infos[idx].path)
+
+    try:
+        loaded = handoff.read_handoff(ref)
+    except (FileNotFoundError, ValueError) as exc:
+        ctx.console.print(f"[red]✗ Import failed:[/red] {_escape(str(exc))}")
+        return
+
+    # 走 pending_query：主循环把它作为一条普通 user 消息发出（见 tui/app.py 的
+    # 命令分支），消息结构干净、自动落盘，且用户能立刻看到模型是否读懂了坑点。
+    ctx.pending_query = handoff.build_import_message(loaded)
+    ctx.console.print(f"[green]✓[/green] Handoff loaded: {_escape(loaded.path.name)}")
+
+
+def _print_handoff_list(ctx: CommandContext) -> None:
+    """打印历史交接说明表格。"""
+    from core.session import format_local_time
+    from features import handoff
+
+    infos = handoff.list_handoffs()
+    if not infos:
+        ctx.console.print("[dim]No handoffs saved yet. Use /export to create one.[/dim]")
+        return
+
+    table = Table(title="Handoffs", show_header=True, header_style="bold cyan")
+    table.add_column("#", style="dim", width=4)
+    table.add_column("File")
+    table.add_column("Exported", width=18)
+    table.add_column("Source dir")
+    table.add_column("Size", justify="right", width=6)
+
+    for i, info in enumerate(infos, 1):
+        table.add_row(
+            str(i),
+            _escape(info.name),
+            format_local_time(info.exported_at, "%Y-%m-%d %H:%M"),
+            _escape(info.source_dir),
+            f"{info.size_bytes}B" if info.size_bytes < 1024
+            else f"{info.size_bytes // 1024}K",
+        )
+    ctx.console.print(table)
+
 
 def _cmd_skills(ctx: CommandContext, args: str) -> None:
     """列出所有可用的 skill。"""
@@ -808,6 +930,8 @@ _COMMAND_TABLE: list[tuple[str, str, object]] = [
     ("history",  "List saved sessions for this directory",          _cmd_history),
     ("resume",   "Resume a past session [number|session-id]",       _cmd_resume),
     ("compact",  "Compress conversation context [instructions]",    _cmd_compact),
+    ("export",   "Distill session into a handoff brief [name|list]", _cmd_export),
+    ("import",   "Load a handoff brief into this session [n|name]",  _cmd_import),
     ("skills",   "List all available skills",                       _cmd_skills),
     ("cost",     "Show token usage and cost summary",               _cmd_cost),
     ("remember", "Append a note to today's memory log [text]",      _cmd_remember),

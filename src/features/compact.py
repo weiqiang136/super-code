@@ -696,6 +696,16 @@ class CompactService:
         self._model = model
         self._cost_tracker = cost_tracker
 
+    @property
+    def client(self) -> LLMClient:
+        """底层 LLM 客户端。供 /export 等"另一次摘要调用"复用同一连接。"""
+        return self._client
+
+    @property
+    def model(self) -> str:
+        """摘要使用的模型名。"""
+        return self._model
+
     def compact(
         self,
         messages: list[dict],

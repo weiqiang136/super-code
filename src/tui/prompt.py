@@ -21,6 +21,7 @@ from prompt_toolkit.layout.controls import BufferControl, FormattedTextControl
 from prompt_toolkit.layout.dimension import Dimension
 from prompt_toolkit.layout.menus import CompletionsMenu
 from rich.cells import cell_len
+from rich.console import Console
 from rich.markup import escape as _escape
 from rich.text import Text
 
@@ -874,13 +875,13 @@ def bordered_prompt(
             sys.stdout.flush()
 
 
-def pick_session(sessions: list) -> "object | None":
-    """交互式会话选择器：上下方向键移动，回车确认，q/Esc 取消。
+def _pick(items: list, render_row, header: str) -> "object | None":
+    """通用方向键选择器：↑↓ 移动，回车确认，q/Esc 取消。
 
-    参数 sessions: list[SessionMeta]，按 updated_at 降序排列（最新在前）。
-    返回选中的 SessionMeta，取消返回 None。
+    render_row(item, index, selected) 返回 FormattedText 片段列表
+    [(style, text), ...]，每行自行带换行符。
     """
-    if not sessions:
+    if not items:
         return None
 
     state = {"idx": 0}  # 用 dict 让内层函数可修改
@@ -888,15 +889,8 @@ def pick_session(sessions: list) -> "object | None":
     def _render_lines():
         """生成列表每行的 FormattedText 片段。"""
         lines = []
-        for i, meta in enumerate(sessions):
-            from core.session import format_local_time
-            updated = format_local_time(meta.updated_at, "%Y-%m-%d %H:%M")
-            title = (meta.title or "Untitled")[:50]
-            label = f"  {updated}  {title}"
-            if i == state["idx"]:
-                lines.append(("bold fg:ansigreen", f"> {label}\n"))
-            else:
-                lines.append(("", f"  {label}\n"))
+        for i, item in enumerate(items):
+            lines.extend(render_row(item, i, i == state["idx"]))
         return lines
 
     kb = KeyBindings()
@@ -908,12 +902,12 @@ def pick_session(sessions: list) -> "object | None":
 
     @kb.add("down")
     def _(event):
-        state["idx"] = min(len(sessions) - 1, state["idx"] + 1)
+        state["idx"] = min(len(items) - 1, state["idx"] + 1)
         event.app.invalidate()
 
     @kb.add("enter")
     def _(event):
-        event.app.exit(result=sessions[state["idx"]])
+        event.app.exit(result=items[state["idx"]])
 
     @kb.add("q")
     @kb.add("c-c")
@@ -921,15 +915,55 @@ def pick_session(sessions: list) -> "object | None":
     def _(event):
         event.app.exit(result=None)
 
-    header = Window(
-        FormattedTextControl(lambda: [("bold", "Select a session  (↑↓ move · Enter confirm · q cancel)\n")]),
+    header_window = Window(
+        FormattedTextControl(lambda: [("bold", header + "\n")]),
         height=1, dont_extend_height=True,
     )
     body = Window(
         FormattedTextControl(_render_lines),
         dont_extend_height=False,
     )
-    layout = Layout(HSplit([header, body]))
+    layout = Layout(HSplit([header_window, body]))
 
     app = PTApp(layout=layout, key_bindings=kb, full_screen=False, refresh_interval=None)
     return app.run()
+
+
+def _row_line(label: str, selected: bool):
+    """选中行加绿色箭头，未选中行留出同样的缩进。"""
+    prefix = "> " if selected else "  "
+    style = "bold fg:ansigreen" if selected else ""
+    return [(style, f"{prefix}{label}\n")]
+
+
+def pick_session(sessions: list) -> "object | None":
+    """交互式会话选择器。返回选中的 SessionMeta，取消返回 None。"""
+    from core.session import format_local_time
+
+    def _row(meta, _i, selected):
+        updated = format_local_time(meta.updated_at, "%Y-%m-%d %H:%M")
+        title = (meta.title or "Untitled")[:50]
+        return _row_line(f"{updated}  {title}", selected)
+
+    return _pick(
+        sessions, _row,
+        "Select a session  (↑↓ move · Enter confirm · q cancel)",
+    )
+
+
+def pick_handoff(handoffs: list) -> "object | None":
+    """交互式交接说明选择器。返回选中的 HandoffInfo，取消返回 None。"""
+    from core.session import format_local_time
+
+    def _row(info, _i, selected):
+        exported = format_local_time(info.exported_at, "%Y-%m-%d %H:%M")
+        label = f"{exported}  {info.name[:60]}"
+        source = (info.source_dir or "").strip()
+        if source:
+            label += f"   [{source}]"
+        return _row_line(label, selected)
+
+    return _pick(
+        handoffs, _row,
+        "Select a handoff  (↑↓ move · Enter confirm · q cancel)",
+    )
