@@ -1,0 +1,45 @@
+src/tui/prompt.py
+  s_2bd738384bb18f::t_087baa1856f76e 878-879,881-882,884,892-893,905,910,918-919,926,930-969
+  s_2bd738384bb18f::t_002591e5696c3a 24
+tests/test_handoff.py
+  s_2bd738384bb18f::t_14469ee1d534b1 23
+  s_2bd738384bb18f::t_591184612352a6 1-22,24-258
+  s_2bd738384bb18f::t_1052deb58165fc 259-322
+  s_2bd738384bb18f::t_21a96973f178c1 323-365
+src/commands/__init__.py
+  s_2bd738384bb18f::t_29a8b6e0a250bb 553-572,577-620,629-669,672-674
+  s_2bd738384bb18f::t_1afef755b27736 576
+  s_2bd738384bb18f::t_934059ed476835 573-575
+  s_2bd738384bb18f::t_fd7787c8913634 933-934
+  s_2bd738384bb18f::t_f3f1f03afb3e85 670-671
+  s_2bd738384bb18f::t_9703a41df98d60 621-628
+src/features/compact.py
+  s_2bd738384bb18f::t_a832f43baddfca 699-708
+src/features/handoff.py
+  s_2bd738384bb18f::t_6fdb5f7808aada 27-28
+  s_2bd738384bb18f::t_a4a97e2f17b45f 124-135
+  s_2bd738384bb18f::t_904e1b5eb745dc 1-22,24-26,29-69,75-123,136,151-288,293-297,300,302-303,306,308-311,313,315-318,320-328,336-371,380-401
+  s_2bd738384bb18f::t_14012711c9eb3b 70-74
+  s_2bd738384bb18f::t_67c042ca081141 289-292,298-299,301,307,314,319,329-335
+  s_2bd738384bb18f::t_f15d8635b44e78 304-305,312
+  s_2bd738384bb18f::t_d198776db421fe 372-379
+  s_2bd738384bb18f::t_da9f0ab9efd1b7 402-430
+  s_2bd738384bb18f::t_2f9a8ba9c91811 137-150
+  s_2bd738384bb18f::t_e147e76ae1406d 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "2a33ebd2a64938797507d6a9200d9af910337295",
+  "prompts": {},
+  "sessions": {
+    "s_2bd738384bb18f": {
+      "agent_id": {
+        "tool": "super-code",
+        "id": "e4ddbaef746b4ba4971c3d1b2344d8ab",
+        "model": "deepseek-flash"
+      },
+      "human_author": "weiqiang136 <swq9392@163.com>"
+    }
+  }
+}
